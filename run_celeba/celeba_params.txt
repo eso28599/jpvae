@@ -8,6 +8,7 @@ CelebA mixedprior 2 avg 0
 CelebA mixedprior 3 avg 0
 CelebA mixedprior 4 avg 0
 CelebA mixedprior 5 avg 0
+CelebA jointprior 1 avg 0
 CelebA jointprior 1 avg 0.1
 CelebA jointprior 1 avg 0.5
 CelebA jointprior 1 avg 0.9
@@ -15,6 +16,7 @@ CelebA jointprior 1 avg 0.93
 CelebA jointprior 1 avg 0.95
 CelebA jointprior 1 avg 0.97
 CelebA jointprior 1 avg 0.99
+CelebA jointprior 2 avg 0
 CelebA jointprior 2 avg 0.1
 CelebA jointprior 2 avg 0.5
 CelebA jointprior 2 avg 0.9
@@ -22,6 +24,7 @@ CelebA jointprior 2 avg 0.93
 CelebA jointprior 2 avg 0.95
 CelebA jointprior 2 avg 0.97
 CelebA jointprior 2 avg 0.99
+CelebA jointprior 3 avg 0
 CelebA jointprior 3 avg 0.1
 CelebA jointprior 3 avg 0.5
 CelebA jointprior 3 avg 0.9

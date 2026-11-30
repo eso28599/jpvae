@@ -1,8 +1,8 @@
 #!/bin/bash
 #PBS -l select=1:ncpus=8:mem=250gb:ngpus=1
-#PBS -l walltime=20:00:00
-#PBS -N cel_28_30
-#PBS -J 28-30
+#PBS -l walltime=40:00:00
+#PBS -N cel_19
+#PBS -J 19-20
 #PBS -o run_celeba/logs/output.log
 #PBS -e run_celeba/logs/error.log 
 
