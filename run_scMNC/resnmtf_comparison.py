@@ -4,6 +4,7 @@ import argparse
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +20,7 @@ from sklearn.preprocessing import scale
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 R_SCRIPT = Path(__file__).with_name("resnmtf_application.r")
+sys.path.insert(0, str(REPOSITORY_ROOT))
 
 
 def parse_args():
