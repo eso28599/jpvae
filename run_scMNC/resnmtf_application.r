@@ -1,7 +1,10 @@
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) != 3) {
+if (length(args) != 7) {
   stop(
-    "Usage: Rscript resnmtf_application.r <input_dir> <output_dir> <k_val>",
+    paste(
+      "Usage: Rscript resnmtf_application.r",
+      "<input_dir> <output_dir> <k_val> <phi_11> <phi_12> <phi_21> <phi_22>"
+    ),
     call. = FALSE
   )
 }
@@ -10,7 +13,15 @@ library(resnmtf)
 
 input_dir <- args[[1]]
 output_dir <- args[[2]]
-k_val <- as.integer(args[[3]])
+k_val <- suppressWarnings(as.integer(args[[3]]))
+phi_values <- suppressWarnings(as.numeric(args[4:7]))
+if (is.na(k_val) || k_val < 1L) {
+  stop("k_val must be a positive integer.", call. = FALSE)
+}
+if (any(!is.finite(phi_values)) || any(phi_values < 0)) {
+  stop("All phi values must be finite and non-negative.", call. = FALSE)
+}
+phi <- matrix(phi_values, nrow = 2, byrow = TRUE)
 dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
 
 read_view <- function(path) {
@@ -64,8 +75,6 @@ prepare_views <- function(views) {
 
 fit_resnmtf <- function(views) {
   prepared <- prepare_views(views)
-  phi <- matrix(0, nrow = 2, ncol = 2)
-  phi[1, 2] <- 100
   result <- apply_resnmtf(
     prepared$views,
     phi = phi,
@@ -144,6 +153,24 @@ full_fit <- fit_resnmtf(list(exp_all, feat_all))
 exp_missing_fit <- fit_resnmtf(list(exp_train, feat_all))
 feat_missing_fit <- fit_resnmtf(list(exp_all, feat_train))
 
+exp_test_recon_from_exp <- reconstruct_view(
+  full_fit,
+  source_view = 1,
+  target_view = 1,
+  cell_ids = rownames(exp_test),
+  source_ids = rownames(exp_all),
+  target_training_data = exp_all,
+  target_kept_columns = full_fit$kept_columns[[1]]
+)
+feat_test_recon_from_feat <- reconstruct_view(
+  full_fit,
+  source_view = 2,
+  target_view = 2,
+  cell_ids = rownames(feat_test),
+  source_ids = rownames(feat_all),
+  target_training_data = feat_all,
+  target_kept_columns = full_fit$kept_columns[[2]]
+)
 exp_test_recon <- reconstruct_view(
   exp_missing_fit,
   source_view = 2,
@@ -170,12 +197,20 @@ write_view <- function(values, path) {
 }
 
 write_view(
+  exp_test_recon_from_exp,
+  file.path(output_dir, "exp_test_recon_from_exp.csv")
+)
+write_view(
+  feat_test_recon_from_feat,
+  file.path(output_dir, "feat_test_recon_from_feat.csv")
+)
+write_view(
   exp_test_recon,
-  file.path(output_dir, "exp_test_recon.csv")
+  file.path(output_dir, "exp_test_recon_from_feat.csv")
 )
 write_view(
   feat_test_recon,
-  file.path(output_dir, "feat_test_recon.csv")
+  file.path(output_dir, "feat_test_recon_from_exp.csv")
 )
 write_view(
   full_fit$result$output_f[[1]],

@@ -11,4 +11,4 @@ module load R/4.4.1-gfbf-2023b
 source activate mvvae
 cd mmvmvae
 
-python run_scMNC/resnmtf_comparison.py --classifier-checkpoint "trained_classifiers/scMNC/last.ckpt"
+python run_scMNC/resnmtf_comparison.py --k-val 10 --phi 0 100 0 0 --classifier-checkpoint "trained_classifiers/scMNC/last.ckpt"

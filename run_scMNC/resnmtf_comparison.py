@@ -45,6 +45,17 @@ def parse_args():
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--k-val", type=int, default=10)
     parser.add_argument(
+        "--phi",
+        nargs=4,
+        type=float,
+        metavar=("PHI_11", "PHI_12", "PHI_21", "PHI_22"),
+        default=(0.0, 100.0, 0.0, 0.0),
+        help=(
+            "Four resNMTF phi restriction values in row-major order "
+            "(default: 0 100 0 0)."
+        ),
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=REPOSITORY_ROOT / "run_scMNC" / "resnmtf_comparison_metrics.csv",
@@ -78,7 +89,7 @@ def write_partition(path, values, columns, cell_ids):
     frame.to_csv(path, index=False)
 
 
-def run_resnmtf(input_dir, output_dir, k_val):
+def run_resnmtf(input_dir, output_dir, k_val, phi):
     rscript = shutil.which("Rscript")
     if rscript is None:
         raise RuntimeError("Rscript is required to run the resNMTF comparison.")
@@ -92,6 +103,7 @@ def run_resnmtf(input_dir, output_dir, k_val):
             str(input_dir),
             str(output_dir),
             str(k_val),
+            *[str(value) for value in phi],
         ],
         cwd=REPOSITORY_ROOT,
         check=True,
@@ -130,25 +142,15 @@ def load_scMNC_classifier(checkpoint, test_size):
         map_location=torch.device("cpu"),
     )
     classifier.eval()
-    return classifier, cfg
+    return classifier
 
 
-def evaluate_reconstruction_coherence(classifier, cfg, exp_recon, feat_recon, labels):
-    modalities = {
-        "exp": torch.as_tensor(exp_recon, dtype=torch.float32),
-        "feat": torch.as_tensor(feat_recon, dtype=torch.float32),
-    }
-    label_tensor = torch.as_tensor(labels, dtype=torch.long)
+def evaluate_reconstruction_coherence(classifier, view, reconstruction, labels):
+    view_index = {"exp": 0, "feat": 1}[view]
+    reconstructed_tensor = torch.as_tensor(reconstruction, dtype=torch.float32)
     with torch.inference_mode():
-        predictions, _ = classifier.forward(cfg, (modalities, label_tensor))
-    return {
-        "exp": float(
-            accuracy_score(labels, predictions[:, 0, :].argmax(dim=1).cpu().numpy())
-        ),
-        "feat": float(
-            accuracy_score(labels, predictions[:, 1, :].argmax(dim=1).cpu().numpy())
-        ),
-    }
+        predictions = classifier.clfs[view_index](reconstructed_tensor)
+    return float(accuracy_score(labels, predictions.argmax(dim=1).cpu().numpy()))
 
 
 def evaluate_latent_accuracy(latent, train_ids, test_ids, labels_train, labels_test):
@@ -171,6 +173,15 @@ def main():
         raise FileNotFoundError("Classifier checkpoint not found: {}".format(checkpoint))
     if args.k_val < 1:
         raise ValueError("--k-val must be positive.")
+    if not np.isfinite(args.phi).all() or np.any(np.asarray(args.phi) < 0):
+        raise ValueError("--phi values must be finite and non-negative.")
+    run_config = {
+        "k_val": args.k_val,
+        "phi_11": args.phi[0],
+        "phi_12": args.phi[1],
+        "phi_21": args.phi[2],
+        "phi_22": args.phi[3],
+    }
 
     (
         expression,
@@ -217,39 +228,59 @@ def main():
         )
         for filename, values, columns, ids in partitions:
             write_partition(input_dir / filename, values, columns, ids)
-        run_resnmtf(input_dir, result_dir, args.k_val)
+        run_resnmtf(input_dir, result_dir, args.k_val, args.phi)
 
-        exp_recon_frame = read_cell_matrix(result_dir / "exp_test_recon.csv")
-        feat_recon_frame = read_cell_matrix(result_dir / "feat_test_recon.csv")
-        exp_recon = exp_recon_frame.loc[test_ids].to_numpy(dtype=np.float64)
-        feat_recon = feat_recon_frame.loc[test_ids].to_numpy(dtype=np.float64)
-        if not (
-            np.isfinite(exp_recon).all() and np.isfinite(feat_recon).all()
-        ):
-            raise ValueError("resNMTF returned non-finite test reconstructions.")
-
-        classifier, cfg = load_scMNC_classifier(checkpoint, len(test_indices))
-        coherence = evaluate_reconstruction_coherence(
-            classifier,
-            cfg,
-            exp_recon,
-            feat_recon,
-            labels_test,
+        classifier = load_scMNC_classifier(checkpoint, len(test_indices))
+        reconstruction_specs = (
+            (
+                "full_fit_exp_from_exp",
+                "exp",
+                "exp_test_recon_from_exp.csv",
+                exp_test,
+            ),
+            (
+                "full_fit_feat_from_feat",
+                "feat",
+                "feat_test_recon_from_feat.csv",
+                feat_test,
+            ),
+            (
+                "exp_missing_fit_exp_from_feat",
+                "exp",
+                "exp_test_recon_from_feat.csv",
+                exp_test,
+            ),
+            (
+                "feat_missing_fit_feat_from_exp",
+                "feat",
+                "feat_test_recon_from_exp.csv",
+                feat_test,
+            ),
         )
-
         metrics = []
-        for view, targets, reconstruction in (
-            ("exp", exp_test, exp_recon),
-            ("feat", feat_test, feat_recon),
-        ):
+        for name, view, filename, targets in reconstruction_specs:
+            reconstruction_frame = read_cell_matrix(result_dir / filename)
+            reconstruction = reconstruction_frame.loc[test_ids].to_numpy(
+                dtype=np.float64
+            )
+            if not np.isfinite(reconstruction).all():
+                raise ValueError(
+                    "resNMTF returned non-finite {} values.".format(name)
+                )
             metrics.append(
                 {
-                    "method": "resnmtf_reconstruction",
+                    **run_config,
+                    "method": name,
                     "view": view,
                     "test_laplace_nll": laplace_reconstruction_nll(
                         targets, reconstruction
                     ),
-                    "test_coherence_accuracy": coherence[view],
+                    "test_coherence_accuracy": evaluate_reconstruction_coherence(
+                        classifier,
+                        view,
+                        reconstruction,
+                        labels_test,
+                    ),
                 }
             )
 
@@ -264,6 +295,7 @@ def main():
             )
             metrics.append(
                 {
+                    **run_config,
                     "method": "resnmtf_latent_logistic",
                     "view": view,
                     "test_laplace_nll": np.nan,
