@@ -1,0 +1,7 @@
+k_val,phi_11,phi_12,phi_21,phi_22,method,view,test_laplace_nll,test_coherence_accuracy
+30,0.0,100.0,0.0,0.0,full_fit_exp_from_exp,exp,1491.5952535218585,0.7154582763337893
+30,0.0,100.0,0.0,0.0,full_fit_feat_from_feat,feat,82.85303903876274,0.213406292749658
+30,0.0,100.0,0.0,0.0,exp_missing_fit_exp_from_feat,exp,1716.2575956683822,0.29001367989056087
+30,0.0,100.0,0.0,0.0,feat_missing_fit_feat_from_exp,feat,207.16740219101482,0.1545827633378933
+30,0.0,100.0,0.0,0.0,resnmtf_latent_logistic,exp,,0.38850889192886456
+30,0.0,100.0,0.0,0.0,resnmtf_latent_logistic,feat,,0.38850889192886456

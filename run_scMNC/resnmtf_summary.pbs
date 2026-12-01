@@ -1,0 +1,109 @@
+#!/bin/bash
+#PBS -l select=1:ncpus=1:mem=8gb
+#PBS -l walltime=00:05:00
+#PBS -N resnmtf_summary
+#PBS -o run_scMNC/logs/resnmtf_summary.out
+#PBS -e run_scMNC/logs/resnmtf_summary.err
+
+set -e
+
+eval "$(~/anaconda3/bin/conda shell.bash hook)"
+source activate mvvae
+cd "$PBS_O_WORKDIR"
+
+python - <<'PY'
+from pathlib import Path
+import re
+import sys
+
+import pandas as pd
+
+
+results_dir = Path("run_scMNC") / "results"
+output_path = results_dir / "resnmtf_comparison_summary.csv"
+file_pattern = re.compile(
+    r"resnmtf_comparison_metrics_k(\d+)_phi(\d+)_repeat(\d+)\.csv"
+)
+k_values = (10, 15, 20, 25, 30)
+phi_values = (0, 100, 1000, 5000, 10000)
+expected_repeats = set(range(1, 6))
+metrics = ("test_laplace_nll", "test_coherence_accuracy")
+required_columns = {
+    "k_val",
+    "phi_12",
+    "method",
+    "view",
+    *metrics,
+}
+
+frames = []
+found_repeats = {}
+for path in sorted(results_dir.glob("resnmtf_comparison_metrics_k*_phi*_repeat*.csv")):
+    match = file_pattern.fullmatch(path.name)
+    if match is None:
+        continue
+
+    k_val, phi, repeat = map(int, match.groups())
+    frame = pd.read_csv(path)
+    missing_columns = required_columns.difference(frame.columns)
+    if missing_columns:
+        raise ValueError(f"{path} is missing columns: {sorted(missing_columns)}")
+    if not (frame["k_val"] == k_val).all() or not (frame["phi_12"] == phi).all():
+        raise ValueError(f"Experiment values in {path} do not match its filename")
+
+    frame["repeat"] = repeat
+    frames.append(frame)
+    found_repeats.setdefault((k_val, phi), set()).add(repeat)
+
+if not frames:
+    raise FileNotFoundError(f"No repeat result CSVs found in {results_dir}")
+
+data = pd.concat(frames, ignore_index=True)
+experiment_labels = (
+    data[["method", "view"]]
+    .drop_duplicates()
+    .sort_values(["method", "view"])
+    .itertuples(index=False, name=None)
+)
+experiment_labels = list(experiment_labels)
+
+summary_rows = []
+for k_val in k_values:
+    for phi in phi_values:
+        experiment = data[
+            (data["k_val"] == k_val) & (data["phi_12"] == float(phi))
+        ]
+        repeats = found_repeats.get((k_val, phi), set())
+        missing_repeats = sorted(expected_repeats - repeats)
+
+        if missing_repeats:
+            print(
+                f"WARNING: k={k_val}, phi={phi} is missing repeats "
+                f"{missing_repeats}",
+                file=sys.stderr,
+            )
+
+        for method, view in experiment_labels:
+            group = experiment[
+                (experiment["method"] == method) & (experiment["view"] == view)
+            ]
+            row = {
+                "k_val": k_val,
+                "phi": phi,
+                "method": method,
+                "view": view,
+                "n_repeats": group["repeat"].nunique(),
+                "missing_repeats": ",".join(map(str, missing_repeats)),
+            }
+            for metric in metrics:
+                values = pd.to_numeric(group[metric], errors="coerce").dropna()
+                row[f"{metric}_mean"] = values.mean()
+                row[f"{metric}_sd"] = values.std(ddof=1)
+                row[f"{metric}_n"] = len(values)
+            summary_rows.append(row)
+
+summary = pd.DataFrame(summary_rows)
+summary.to_csv(output_path, index=False)
+print(f"Wrote {output_path}")
+print(summary.to_string(index=False))
+PY

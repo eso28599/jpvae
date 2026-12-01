@@ -1,5 +1,0 @@
-method,view,test_laplace_nll,test_coherence_accuracy
-resnmtf_reconstruction,exp,1723.5108240157303,0.2777017783857729
-resnmtf_reconstruction,feat,229.1522284625964,0.307797537619699
-resnmtf_latent_logistic,exp,,0.42954856361149113
-resnmtf_latent_logistic,feat,,0.42954856361149113

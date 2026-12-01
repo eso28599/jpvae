@@ -58,7 +58,7 @@ def parse_args():
     parser.add_argument(
         "--output",
         type=Path,
-        default=REPOSITORY_ROOT / "run_scMNC" / "resnmtf_comparison_metrics.csv",
+        default=REPOSITORY_ROOT / "run_scMNC" / "results" / "resnmtf_comparison_metrics.csv",
         help="Destination for the test-set comparison metrics.",
     )
     return parser.parse_args()
