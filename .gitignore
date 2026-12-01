@@ -18,6 +18,7 @@ not_needed/logs_mmvmvae/*
 trained_classifiers/*
 run_PM/logs/*
 run_scMNC/logs/*
+run_scMNC/models/*
 run_scMNC/runs/*
 run_celeba/logs/*
 run_PM/logs/wandb/*

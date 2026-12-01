@@ -121,7 +121,9 @@ reconstruct_view <- function(
   )
   core <- result$output_s[[target_view]]
   target_factors <- result$output_g[[target_view]]
-  reconstruction <- source_factors %*% core %*% t(target_factors)
+  scale <- nrow(result$output_f[[source_view]]) / nrow(result$output_f[[target_view]])
+  print(scale)
+  reconstruction <- scale * source_factors %*% core %*% t(target_factors)
 
   offsets <- pmax(0, -apply(target_training_data, 2, min))
   shifted_training <- sweep(target_training_data, 2, offsets, "+")

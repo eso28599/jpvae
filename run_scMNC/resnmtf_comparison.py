@@ -153,13 +153,20 @@ def evaluate_reconstruction_coherence(classifier, view, reconstruction, labels):
     return float(accuracy_score(labels, predictions.argmax(dim=1).cpu().numpy()))
 
 
-def evaluate_latent_accuracy(latent, train_ids, test_ids, labels_train, labels_test):
+def evaluate_latent_accuracy(latent, train_ids, test_ids, labels_by_id):
     if not latent.index.is_unique:
         raise ValueError("Latent cell IDs must be unique.")
+    if not labels_by_id.index.is_unique:
+        raise ValueError("Label cell IDs must be unique.")
     classifier = LogisticRegression(max_iter=10000)
-    classifier.fit(latent.loc[train_ids].to_numpy(), labels_train)
-    predictions = classifier.predict(latent.loc[test_ids].to_numpy())
-    return float(accuracy_score(labels_test, predictions))
+    classifier.fit(
+        10000 *latent.loc[train_ids].to_numpy(),
+        labels_by_id.loc[train_ids].to_numpy(),
+    )
+    predictions = classifier.predict(10000 *latent.loc[test_ids].to_numpy())
+    return float(
+        accuracy_score(labels_by_id.loc[test_ids].to_numpy(), predictions)
+    )
 
 
 def main():
@@ -182,6 +189,8 @@ def main():
         "phi_21": args.phi[2],
         "phi_22": args.phi[3],
     }
+    phi_label = "_".join(format(value, "g") for value in args.phi)
+    models_dir = REPOSITORY_ROOT / "run_scMNC" / "models"
 
     (
         expression,
@@ -203,6 +212,7 @@ def main():
     cell_ids = np.asarray(
         ["cell_{}".format(index + 1) for index in range(len(labels))]
     )
+    labels_by_id = pd.Series(labels, index=cell_ids)
     train_ids = cell_ids[train_indices]
     test_ids = cell_ids[test_indices]
 
@@ -284,14 +294,21 @@ def main():
                 }
             )
 
+        models_dir.mkdir(parents=True, exist_ok=True)
         for view in ("exp", "feat"):
-            latent = read_cell_matrix(result_dir / "latent_{}.csv".format(view))
+            latent_path = result_dir / "latent_{}.csv".format(view)
+            latent = read_cell_matrix(latent_path)
+            model_path = models_dir / (
+                "resnmtf_latent_{}_k{}_phi{}_seed{}.csv".format(
+                    view, args.k_val, phi_label, args.seed
+                )
+            )
+            shutil.copyfile(latent_path, model_path)
             latent_accuracy = evaluate_latent_accuracy(
                 latent,
                 train_ids,
                 test_ids,
-                labels_train,
-                labels_test,
+                labels_by_id,
             )
             metrics.append(
                 {
@@ -308,6 +325,7 @@ def main():
     results.to_csv(args.output, index=False)
     print(results.to_string(index=False))
     print("Saved comparison metrics to {}".format(args.output))
+    print("Saved latent variables to {}".format(models_dir))
 
 
 if __name__ == "__main__":

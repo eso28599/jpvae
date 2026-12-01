@@ -1,8 +1,8 @@
 #!/bin/bash
-#PBS -l select=1:ncpus=8:mem=256gb:ngpus=1
+#PBS -l select=1:ncpus=8:mem=256gb:ngpus=0
 #PBS -l walltime=00:15:00
 #PBS -N M1000_es
-#PBS -J 1-125
+#PBS -J 5-10
 #PBS -o run_scMNC/logs/test.log
 #PBS -e run_scMNC/logs/test.err
 
@@ -14,7 +14,7 @@ source activate mvvae
 cd mmvmvae
 
 k_values=(10 15 20 25 30)
-phi_values=(0 100 1000 5000 10000)
+phi_values=(0 100 500 1000 5000 10000)
 repeat_values=(1 2 3 4 5)
 task_index=$((PBS_ARRAY_INDEX - 1))
 
@@ -36,4 +36,4 @@ python run_scMNC/resnmtf_comparison.py \
     --phi 0 "$phi_value" 0 0 \
     --seed "$repeat" \
     --output "run_scMNC/results/resnmtf_comparison_metrics_k${k_val}_phi${phi_value}_repeat${repeat}.csv" \
-    --classifier-checkpoint "trained_classifiers/scMNC/last.ckpt"
+    --classifier-checkpoint "trained_classifiers/scMNC_cpu/last.ckpt"
